@@ -1,0 +1,1199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>td/calendar — Time Doctor Activity</title>
+<style>
+/* ── TOKENS ────────────────────────────────────────── */
+:root {
+  --bg:       #f8fafc;
+  --surface:  #ffffff;
+  --border:   #dde3ee;
+  --text:     #0f172a;
+  --muted:    #64748b;
+  --faint:    #f1f5f9;
+  --accent:   #0284c7;
+  --accent-d: #0369a1;
+  --accent-bg:#e0f2fe;
+  --font-ui:  'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono:'Consolas', 'Menlo', 'Monaco', monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:       #0e1117;
+    --surface:  #161b27;
+    --border:   #232d3f;
+    --text:     #e2e8f0;
+    --muted:    #6b7a99;
+    --faint:    #1a2032;
+    --accent:   #38bdf8;
+    --accent-d: #7dd3fc;
+    --accent-bg:#0c2540;
+  }
+}
+:root[data-theme="light"] {
+  --bg:#f8fafc; --surface:#ffffff; --border:#dde3ee; --text:#0f172a;
+  --muted:#64748b; --faint:#f1f5f9; --accent:#0284c7; --accent-d:#0369a1; --accent-bg:#e0f2fe;
+}
+:root[data-theme="dark"] {
+  --bg:#0e1117; --surface:#161b27; --border:#232d3f; --text:#e2e8f0;
+  --muted:#6b7a99; --faint:#1a2032; --accent:#38bdf8; --accent-d:#7dd3fc; --accent-bg:#0c2540;
+}
+
+/* ── RESET ─────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  min-height: 100vh;
+}
+button { font-family: inherit; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── DROP ZONE ─────────────────────────────────────── */
+#drop-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 40px 20px;
+  gap: 12px;
+}
+.wordmark {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  margin-bottom: 4px;
+}
+.wordmark-td  { color: var(--accent); }
+.wordmark-sep { color: var(--border); }
+.wordmark-db  { color: var(--text); }
+.sub-line {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 28px;
+}
+.drop-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 500px;
+  border: 1.5px dashed var(--border);
+  border-radius: 10px;
+  padding: 52px 36px;
+  cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+.drop-label:hover, .drop-label.over {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+.drop-icon {
+  width: 40px;
+  height: 40px;
+  opacity: .35;
+}
+.drop-primary {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+}
+.drop-secondary {
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+.drop-cta {
+  margin-top: 4px;
+  padding: 7px 20px;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: 500;
+  pointer-events: none;
+}
+#file-input { display: none; }
+.hint-box {
+  max-width: 500px;
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 12px 16px;
+  margin-top: 8px;
+}
+.hint-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.hint-path {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--accent-d);
+  word-break: break-all;
+}
+
+/* ── LOADING ───────────────────────────────────────── */
+#loading {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  z-index: 200;
+}
+#loading.show { display: flex; }
+.spin {
+  width: 30px; height: 30px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin .75s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+.load-msg { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+
+/* ── DASHBOARD ─────────────────────────────────────── */
+#dashboard { display: none; }
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 0 20px;
+  height: 44px;
+}
+.topbar-wm {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.topbar-wm-td  { color: var(--accent); }
+.topbar-range {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.topbar-actions { margin-left: auto; display: flex; gap: 8px; }
+.icon-btn {
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 4px 12px;
+  transition: color .1s, border-color .1s;
+}
+.icon-btn:hover { color: var(--text); border-color: var(--accent); }
+
+.stat-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: var(--border);
+  gap: 1px;
+  border-bottom: 1px solid var(--border);
+}
+.stat-card {
+  background: var(--surface);
+  padding: 14px 20px 16px;
+}
+.stat-lbl {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.stat-val {
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.stat-sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+/* ── COVERAGE PANEL ────────────────────────────────── */
+.coverage-panel {
+  background: var(--faint);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+}
+.cov-item { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.cov-item b { color: var(--text); font-weight: 600; }
+.cov-item.missing { color: var(--muted); opacity: .6; }
+.cov-note {
+  width: 100%;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+/* ── CHARTS ────────────────────────────────────────── */
+.chart-scroll { overflow-x: auto; }
+.chart-scroll svg { display: block; }
+
+.view { padding: 28px 20px 40px; max-width: 1100px; margin: 0 auto; }
+.view-hd {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  margin-bottom: 22px;
+}
+.view-title { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+.cal-legend { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+.legend-swatch { width: 12px; height: 12px; border-radius: 3px; background: var(--accent); }
+
+.day-app-list { display: flex; flex-direction: column; gap: 5px; }
+.day-app-row { display: flex; align-items: center; gap: 8px; }
+.day-app-bar { height: 5px; border-radius: 3px; flex-shrink: 0; }
+.day-app-name { font-size: 11px; color: var(--muted); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+.day-app-time { font-size: 11px; color: var(--text); margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* ── CALENDAR ──────────────────────────────────────── */
+#cal-months {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 28px 32px;
+}
+.cal-month {}
+.cal-month-lbl {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 10px;
+}
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+.cal-dow {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--muted);
+  text-align: center;
+  padding-bottom: 4px;
+}
+.cal-day {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--faint);
+  padding: 4px 5px;
+  cursor: default;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  transition: outline .1s;
+}
+.cal-day.has-data { cursor: pointer; border-color: transparent; }
+.cal-day.has-data:hover { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cal-day.selected { outline: 2px solid var(--accent-d); outline-offset: -2px; }
+.cal-day.empty-cell { visibility: hidden; }
+.cal-day-num { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cal-day.has-data .cal-day-num { font-weight: 500; }
+.cal-day-time { font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.cal-detail {
+  margin-top: 22px;
+  padding: 18px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.cal-detail-hd { display: flex; align-items: baseline; gap: 12px; margin-bottom: 16px; }
+.cal-detail-date { font-size: 15px; font-weight: 600; }
+.cal-detail-total { font-family: var(--font-mono); font-size: 13px; color: var(--accent); }
+.cal-detail-cols { display: flex; gap: 32px; flex-wrap: wrap; }
+.cal-detail-col { flex: 1; min-width: 240px; }
+.cal-detail-sub {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.cal-detail-activity-pct { font-size: 22px; font-weight: 600; color: var(--accent); line-height: 1.2; }
+.cal-detail-activity-sub { font-size: 11px; color: var(--muted); margin-top: 3px; max-width: 200px; }
+.cal-detail-caption { font-size: 11px; color: var(--muted); margin-top: 6px; }
+
+.timeline-hd { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.zoom-controls { display: flex; align-items: center; gap: 6px; }
+.zoom-btn {
+  width: 22px; height: 22px;
+  display: flex; align-items: center; justify-content: center;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  padding: 0;
+}
+.zoom-btn:hover { color: var(--text); border-color: var(--accent); }
+.zoom-label { font-family: var(--font-mono); font-size: 10px; color: var(--muted); min-width: 52px; text-align: center; }
+
+/* ── TOOLTIP ───────────────────────────────────────── */
+.tl-tooltip {
+  display: none;
+  position: fixed;
+  z-index: 300;
+  pointer-events: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 11.5px;
+  color: var(--text);
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0,0,0,.18);
+}
+
+/* ── NO DATA ───────────────────────────────────────── */
+.empty { color: var(--muted); font-size: 13px; padding: 20px 0; }
+</style>
+</head>
+<body>
+
+<!-- ── DROP SCREEN ───────────────────────────── -->
+<div id="drop-screen">
+  <div class="wordmark">
+    <span class="wordmark-td">td</span><span class="wordmark-sep">/</span><span class="wordmark-db">calendar</span>
+  </div>
+  <p class="sub-line">Time Doctor activity calendar &mdash; runs entirely in your browser, no server needed</p>
+
+  <label class="drop-label" id="drop-target" tabindex="0">
+    <svg class="drop-icon" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect x="4" y="6" width="32" height="28" rx="3" stroke="currentColor" stroke-width="2"/>
+      <path d="M13 20l7-7 7 7M20 13v14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div class="drop-primary">Drop your processmonitor.log, silent.log, monitoring.log &amp; sfproc.log files here</div>
+    <div class="drop-secondary">You can drop multiple files at once (current + rotated logs), and any subset of them works — silent.log gives accurate totals, monitoring.log adds screenshot counts, sfproc.log adds keyboard/mouse input-activity %, and processmonitor.log adds a best-effort per-app breakdown.</div>
+    <div class="drop-cta">Browse files</div>
+    <input type="file" id="file-input" multiple accept=".log,text/plain,*">
+  </label>
+
+  <div class="hint-box">
+    <div class="hint-label">Log file location</div>
+    <div class="hint-path">%LOCALAPPDATA%\SF\sfproc\logs\{processmonitor,silent,monitoring,sfproc}.log</div>
+  </div>
+</div>
+
+<!-- ── LOADING ───────────────────────────────── -->
+<div id="loading">
+  <div class="spin"></div>
+  <div class="load-msg" id="load-msg">Reading files&hellip;</div>
+</div>
+
+<!-- ── DASHBOARD ─────────────────────────────── -->
+<div id="dashboard">
+  <div class="topbar">
+    <span class="topbar-wm"><span class="topbar-wm-td">td</span>/calendar</span>
+    <span class="topbar-range" id="tb-range"></span>
+    <div class="topbar-actions">
+      <button class="icon-btn" onclick="toggleTheme()">Toggle theme</button>
+      <button class="icon-btn" onclick="location.reload()">Load new files</button>
+    </div>
+  </div>
+
+  <div class="stat-strip">
+    <div class="stat-card">
+      <div class="stat-lbl">Tracked time</div>
+      <div class="stat-val" id="s-total">—</div>
+      <div class="stat-sub" id="s-days"></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-lbl">Screenshots</div>
+      <div class="stat-val" id="s-screens">—</div>
+      <div class="stat-sub" id="s-screens-sub"></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-lbl">Avg input activity</div>
+      <div class="stat-val" id="s-activity">—</div>
+      <div class="stat-sub" id="s-activity-sub"></div>
+    </div>
+  </div>
+
+  <div class="coverage-panel" id="coverage-panel"></div>
+
+  <div class="view">
+    <div class="view-hd">
+      <h1 class="view-title">Activity Calendar</h1>
+      <div class="cal-legend">
+        <span>Less</span>
+        <span class="legend-swatch" style="opacity:.18"></span>
+        <span class="legend-swatch" style="opacity:.36"></span>
+        <span class="legend-swatch" style="opacity:.54"></span>
+        <span class="legend-swatch" style="opacity:.72"></span>
+        <span class="legend-swatch" style="opacity:.9"></span>
+        <span>More</span>
+      </div>
+    </div>
+    <div id="cal-months"></div>
+    <div id="cal-detail" class="cal-detail" style="display:none"></div>
+  </div>
+</div>
+
+<div id="tl-tooltip" class="tl-tooltip"></div>
+
+<script>
+/* ── PRE-LOADED DATA (injected by td-generate.ps1) ──────
+   When this is non-null the file picker is skipped and the
+   dashboard renders immediately from the embedded dataset. */
+var TD_DATA = null; /* __TD_DATA_PLACEHOLDER__ */
+
+/* ── THEME ───────────────────────────────────────────── */
+function toggleTheme() {
+  const cur  = document.documentElement.getAttribute('data-theme');
+  const dark = cur === 'dark' || (!cur && matchMedia('(prefers-color-scheme:dark)').matches);
+  document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
+}
+
+/* ── TOOLTIP (delegated — works for SVG rects rebuilt on every render) ──── */
+const tlTooltip = document.getElementById('tl-tooltip');
+
+function positionTooltip(e) {
+  const pad  = 14;
+  const rect = tlTooltip.getBoundingClientRect();
+  let x = e.clientX + pad, y = e.clientY + pad;
+  if (x + rect.width  > window.innerWidth)  x = e.clientX - rect.width  - pad;
+  if (y + rect.height > window.innerHeight) y = e.clientY - rect.height - pad;
+  tlTooltip.style.left = x + 'px';
+  tlTooltip.style.top  = y + 'px';
+}
+
+document.addEventListener('mouseover', e => {
+  const t = e.target.closest && e.target.closest('[data-tip]');
+  if (!t) return;
+  tlTooltip.textContent = t.getAttribute('data-tip');
+  tlTooltip.style.display = 'block';
+  positionTooltip(e);
+});
+document.addEventListener('mousemove', e => {
+  if (tlTooltip.style.display === 'block') positionTooltip(e);
+});
+document.addEventListener('mouseout', e => {
+  const t = e.target.closest && e.target.closest('[data-tip]');
+  if (!t) return;
+  if (e.relatedTarget && t.contains(e.relatedTarget)) return;
+  tlTooltip.style.display = 'none';
+});
+
+/* ── BOOT ────────────────────────────────────────────── */
+// If data was pre-embedded by the PowerShell generator, render immediately.
+window.addEventListener('DOMContentLoaded', () => {
+  if (TD_DATA) {
+    document.getElementById('drop-screen').style.display = 'none';
+    // Hide "Load new files" button — no file picker in embedded mode
+    const reloadBtn = document.querySelector('.icon-btn[onclick="location.reload()"]');
+    if (reloadBtn) reloadBtn.style.display = 'none';
+    // Normalize: PS generates hourTime array, dateRange with string dates
+    if (TD_DATA.dateRange && typeof TD_DATA.dateRange.start === 'string') {
+      TD_DATA.dateRange.start = new Date(TD_DATA.dateRange.start + 'T12:00:00');
+      TD_DATA.dateRange.end   = new Date(TD_DATA.dateRange.end   + 'T12:00:00');
+    }
+    render(TD_DATA);
+  }
+});
+
+/* ── FILE HANDLING ───────────────────────────────────── */
+const dropEl   = document.getElementById('drop-target');
+const fileEl   = document.getElementById('file-input');
+
+dropEl.addEventListener('dragover',  e => { e.preventDefault(); dropEl.classList.add('over'); });
+dropEl.addEventListener('dragleave', () => dropEl.classList.remove('over'));
+dropEl.addEventListener('drop', e => {
+  e.preventDefault();
+  dropEl.classList.remove('over');
+  processFiles([...e.dataTransfer.files]);
+});
+fileEl.addEventListener('change', () => processFiles([...fileEl.files]));
+
+async function processFiles(files) {
+  if (!files.length) { alert('No log files selected.'); return; }
+
+  showLoading('Reading files…');
+  await tick();
+
+  // Sort dropped files by which log they belong to. Files that don't match
+  // any known log name are treated as processmonitor (keeps old drop-a-single-
+  // unlabeled-file behavior working).
+  const buckets = { processmonitor: [], silent: [], monitoring: [], sfproc: [] };
+  const unmatched = [];
+  for (const f of files) {
+    const name = f.name.toLowerCase();
+    if (name.includes('processmonitor'))   buckets.processmonitor.push(f);
+    else if (name.includes('silent'))      buckets.silent.push(f);
+    else if (name.includes('monitoring'))  buckets.monitoring.push(f);
+    else if (name.includes('sfproc'))      buckets.sfproc.push(f);
+    else unmatched.push(f);
+  }
+  if (!buckets.processmonitor.length && !buckets.silent.length && !buckets.monitoring.length && !buckets.sfproc.length) {
+    buckets.processmonitor = unmatched;
+  }
+
+  async function readAll(list) {
+    let combined = '';
+    for (const f of list) {
+      setMsg(`Reading ${f.name}…`);
+      await tick();
+      try { combined += (await f.text()) + '\n'; }
+      catch (err) { console.warn('skip', f.name, err); }
+    }
+    return combined;
+  }
+
+  const pmText = await readAll(buckets.processmonitor);
+  const slText = await readAll(buckets.silent);
+  const moText = await readAll(buckets.monitoring);
+  const sfText = await readAll(buckets.sfproc);
+
+  setMsg('Parsing activity…');
+  await tick();
+  const entries      = parseLog(pmText);
+  const timeblockSet = parseTimeblocks(slText);
+  const screenshots  = parseScreenshots(moText);
+  const activityData = parseActivityBlocks(sfText);
+
+  setMsg('Building charts…');
+  await tick();
+  const stats = calcStats(entries, timeblockSet, screenshots, activityData);
+
+  render(stats);
+  hideLoading();
+}
+
+function tick() { return new Promise(r => setTimeout(r, 20)); }
+
+function showLoading(m) { document.getElementById('loading').classList.add('show'); setMsg(m); }
+function setMsg(m)      { document.getElementById('load-msg').textContent = m; }
+function hideLoading()  { document.getElementById('loading').classList.remove('show'); }
+
+/* ── PARSING ─────────────────────────────────────────── */
+// Matches: [DATE TIME OFFSET][processmonitor][info][PID] -- Active window details: ...
+const WIN_RE = /^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?)( [+-]\d{2}:\d{2})\]\[processmonitor\]\[info\]\[\d+\] -- Active window details: activeProcessName: \(([^)]+)\) activeProgramName: \(([^)]*)\) activeWindowTitle: \(([^)]*)\)/;
+
+// Cleanup known bad programName values
+const PROC_NAMES = {
+  msedge: 'Microsoft Edge', chrome: 'Google Chrome', firefox: 'Firefox',
+  brave: 'Brave', opera: 'Opera', explorer: 'Windows Explorer',
+  windowsterminal: 'Windows Terminal', taskmgr: 'Task Manager',
+  powershell: 'PowerShell', cmd: 'Command Prompt',
+};
+
+function parseLog(text) {
+  const entries = [];
+
+  for (const line of text.split('\n')) {
+    const m = line.match(WIN_RE);
+    if (!m) continue;
+
+    // Reconstruct ISO timestamp: "2026-07-10 20:34:55.572" + " -05:00" → "2026-07-10T20:34:55.572-05:00"
+    const ts          = new Date(m[1].replace(' ', 'T') + m[2].trim());
+    if (isNaN(ts)) continue;
+
+    const proc        = m[3].trim().toLowerCase();
+    const rawProgName = m[4].trim();
+    const winTitle    = m[5].trim();
+
+    let appName = rawProgName || PROC_NAMES[proc] || m[3].trim();
+    appName = appName.replace(/\.exe$/i, '').trim() || m[3].trim();
+    if (!rawProgName && PROC_NAMES[proc]) appName = PROC_NAMES[proc];
+
+    entries.push({ ts, appName, winTitle });
+  }
+
+  entries.sort((a, b) => a.ts - b.ts);
+  return entries;
+}
+
+// Matches: 2026-07-10T17:24:00.000Z (*)... INFO sfproc.silent - Send timeblock "2026-07-10T17:24:00Z" to server
+// The quoted timestamp is the 3-minute block Time Doctor actually counted as tracked and reported to its server.
+const TIMEBLOCK_RE = /Send timeblock "([^"]+)" to server/;
+
+function parseTimeblocks(text) {
+  const set = new Set();
+  for (const line of text.split('\n')) {
+    const m = line.match(TIMEBLOCK_RE);
+    if (!m) continue;
+    const d = new Date(m[1]);
+    if (!isNaN(d)) set.add(d.getTime());
+  }
+  return set;
+}
+
+// Matches: 2026-06-04T16:22:42.655Z (*)... INFO screenshots - ScreenCaptureManager: saved screenshot to storage - "..."
+const SCREENSHOT_RE = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z).*saved screenshot to storage/;
+
+function parseScreenshots(text) {
+  const dates = [];
+  for (const line of text.split('\n')) {
+    const m = line.match(SCREENSHOT_RE);
+    if (!m) continue;
+    const d = new Date(m[1]);
+    if (!isNaN(d)) dates.push(d);
+  }
+  return dates;
+}
+
+// Matches: ... [TIMEBLOCK_CHECK] "2026-07-10T17:24:00Z" is NOT EMPTY QMap(("buttonClicks", QVariant(QString, "..."))("fakeActivities", QVariant(QString, "..."))("keystrokes", QVariant(QString, "..."))("mouseMovements", QVariant(QString, "...")))
+// Each quoted string is exactly 180 characters — one digit (0-9) per second of the
+// 3-minute block, i.e. real per-second keyboard/mouse/click intensity readings.
+const ACTIVITY_LINE_RE  = /\[TIMEBLOCK_CHECK\] "([^"]+)" is (NOT EMPTY|EMPTY)/;
+const ACTIVITY_FIELD_RE = /"(buttonClicks|fakeActivities|keystrokes|mouseMovements)", QVariant\(QString, "([0-9]*)"\)/g;
+
+function parseActivityBlocks(text) {
+  const blocks = new Map(); // blockMs → { events, activeSeconds }
+  let fakeActivityTotal = 0;
+
+  for (const line of text.split('\n')) {
+    const m = line.match(ACTIVITY_LINE_RE);
+    if (!m) continue;
+    const d = new Date(m[1]);
+    if (isNaN(d)) continue;
+    const blockMs = d.getTime();
+
+    if (m[2] === 'EMPTY') {
+      if (!blocks.has(blockMs)) blocks.set(blockMs, { events: 0, activeSeconds: 0 });
+      continue;
+    }
+
+    const fields = {};
+    let fm;
+    ACTIVITY_FIELD_RE.lastIndex = 0;
+    while ((fm = ACTIVITY_FIELD_RE.exec(line))) fields[fm[1]] = fm[2];
+    if (!fields.keystrokes && !fields.mouseMovements && !fields.buttonClicks) continue;
+
+    const len = Math.max(
+      (fields.buttonClicks || '').length,
+      (fields.keystrokes || '').length,
+      (fields.mouseMovements || '').length
+    );
+    let events = 0, activeSeconds = 0;
+    for (let i = 0; i < len; i++) {
+      const c = (+((fields.buttonClicks || '')[i] || 0))
+              + (+((fields.keystrokes || '')[i] || 0))
+              + (+((fields.mouseMovements || '')[i] || 0));
+      events += c;
+      if (c > 0) activeSeconds++;
+    }
+    blocks.set(blockMs, { events, activeSeconds });
+
+    if (fields.fakeActivities) {
+      for (const ch of fields.fakeActivities) if (ch !== '0') fakeActivityTotal++;
+    }
+  }
+
+  return { blocks, fakeActivityTotal };
+}
+
+/* ── STATS ───────────────────────────────────────────── */
+const MAX_GAP_MS = 5 * 60 * 1000; // cap idle gaps at 5 min → count as 1s
+const BLOCK_MS   = 3 * 60 * 1000; // Time Doctor reports activity in 3-minute blocks
+
+function calcStats(entries, timeblockSet, screenshots, activityData) {
+  const appTime  = {};
+  const dayMap   = {}; // 'yyyy-mm-dd' → { apps, total, hours, screenshots, inputEvents, activeSeconds, activityBlockCount }
+  activityData = activityData || { blocks: new Map(), fakeActivityTotal: 0 };
+
+  function dayRec(day) {
+    if (!dayMap[day]) dayMap[day] = {
+      apps: {}, total: 0, screenshots: 0,
+      inputEvents: 0, activeSeconds: 0, activityBlockCount: 0, timeline: [],
+    };
+    return dayMap[day];
+  }
+
+  // When silent.log timeblocks are available, they're the ground truth for
+  // how much time was actually tracked (processmonitor keeps sampling the
+  // same foreground window during idle stretches, which would overcount).
+  const useBlocks = timeblockSet && timeblockSet.size > 0;
+
+  if (useBlocks) {
+    for (const ms of timeblockSet) {
+      const day = new Date(ms).toLocaleDateString('en-CA');
+      dayRec(day).total += 180;
+    }
+  }
+
+  // App/site breakdown always comes from processmonitor. When blocks are
+  // available, only count activity whose 3-minute block was actually
+  // reported — everything else is idle noise. The same filtered sequence
+  // also builds a per-day timeline: consecutive same-app entries merge into
+  // one segment at full (~1s) precision; any entry the block-filter skips
+  // breaks the segment, so gaps in coverage show up as real gaps, not a
+  // fabricated continuous app run.
+  let curSeg = null; // { day, app, startMs, endMs }
+  function flushSeg() {
+    if (curSeg) dayRec(curSeg.day).timeline.push({ start: curSeg.startMs, end: curSeg.endMs, app: curSeg.app });
+    curSeg = null;
+  }
+
+  for (let i = 0; i < entries.length; i++) {
+    const e   = entries[i];
+    let durMs = i < entries.length - 1 ? entries[i+1].ts - e.ts : 1000;
+    if (durMs < 0) durMs = 0;
+    if (durMs > MAX_GAP_MS) durMs = 1000;
+
+    if (useBlocks) {
+      const blockMs = Math.floor(e.ts.getTime() / BLOCK_MS) * BLOCK_MS;
+      if (!timeblockSet.has(blockMs)) { flushSeg(); continue; }
+    }
+
+    const sec     = durMs / 1000;
+    const app     = e.appName;
+    const day     = e.ts.toLocaleDateString('en-CA');
+    const startMs = e.ts.getTime();
+    const endMs   = startMs + durMs;
+
+    appTime[app] = (appTime[app] || 0) + sec;
+    const rec = dayRec(day);
+    rec.apps[app] = (rec.apps[app] || 0) + sec;
+    if (!useBlocks) { rec.total += sec; }
+
+    if (curSeg && curSeg.day === day && curSeg.app === app && curSeg.endMs === startMs) {
+      curSeg.endMs = endMs;
+    } else {
+      flushSeg();
+      curSeg = { day, app, startMs, endMs };
+    }
+  }
+  flushSeg();
+
+  // Reconcile: if processmonitor coverage doesn't fully explain a day's
+  // authoritative block total (its log has a short/gappy window — see the
+  // coverage-panel note), bucket the remainder rather than silently
+  // understating the day. This is expected to dominate on most days.
+  const NO_APP_DATA = 'No app data (processmonitor gap)';
+  if (useBlocks) {
+    for (const day of Object.keys(dayMap)) {
+      const rec = dayMap[day];
+      const attributed = Object.values(rec.apps).reduce((a, b) => a + b, 0);
+      const gap = rec.total - attributed;
+      if (gap > 1) {
+        rec.apps[NO_APP_DATA] = (rec.apps[NO_APP_DATA] || 0) + gap;
+        appTime[NO_APP_DATA]  = (appTime[NO_APP_DATA]  || 0) + gap;
+      }
+    }
+  }
+
+  for (const d of screenshots) {
+    dayRec(d.toLocaleDateString('en-CA')).screenshots++;
+  }
+
+  for (const [blockMs, info] of activityData.blocks) {
+    const rec = dayRec(new Date(blockMs).toLocaleDateString('en-CA'));
+    rec.inputEvents += info.events;
+    rec.activeSeconds += info.activeSeconds;
+    rec.activityBlockCount++;
+  }
+
+  const days = Object.keys(dayMap).sort();
+  const dateRange = days.length
+    ? { start: new Date(days[0] + 'T12:00:00'), end: new Date(days[days.length - 1] + 'T12:00:00') }
+    : null;
+
+  function daySpan(dates) {
+    if (!dates.length) return null;
+    const ds = dates.map(d => d.toLocaleDateString('en-CA')).sort();
+    return { start: ds[0], end: ds[ds.length - 1] };
+  }
+
+  const coverage = {
+    tracked:      daySpan([...timeblockSet].map(ms => new Date(ms))),
+    activity:     daySpan([...activityData.blocks.keys()].map(ms => new Date(ms))),
+    screenshots:  daySpan(screenshots),
+    appBreakdown: daySpan(entries.map(e => e.ts)),
+  };
+
+  return { appTime, dayMap, dateRange, coverage, fakeActivityTotal: activityData.fakeActivityTotal, activityBlocks: activityData.blocks };
+}
+
+/* ── HELPERS ─────────────────────────────────────────── */
+function fmtSec(s) {
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss= Math.floor(s % 60);
+  if (h > 0) return `${h}h ${m}m`;
+  if (m > 0) return `${m}m ${ss}s`;
+  return `${ss}s`;
+}
+function fmtDate(d) {
+  return d.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' });
+}
+function trunc(str, n) { return str.length > n ? str.slice(0, n-1) + '…' : str; }
+
+// Selected-day state, used by the calendar's click-to-drill-down
+let CUR_DAYMAP = null, CUR_APPCOLOR = null, CUR_ACTIVITY_BLOCKS = null;
+
+// 14-color palette — works on both themes
+const PAL = [
+  '#38bdf8','#34d399','#fbbf24','#f87171','#a78bfa',
+  '#fb923c','#4ade80','#60a5fa','#f472b6','#2dd4bf',
+  '#facc15','#c084fc','#e879f9','#86efac',
+];
+
+/* ── RENDER ──────────────────────────────────────────── */
+function render({ appTime, dayMap, dateRange, coverage, fakeActivityTotal, activityBlocks }) {
+  const sortedApps = sortDesc(appTime);
+  const dayCount   = Object.keys(dayMap).length;
+  const totalSec   = Object.values(dayMap).reduce((a, r) => a + r.total, 0);
+
+  // stat strip
+  setText('s-total', fmtSec(totalSec));
+  setText('s-days',  `across ${dayCount} day${dayCount !== 1 ? 's' : ''}`);
+
+  const totalShots = Object.values(dayMap).reduce((a, r) => a + (r.screenshots || 0), 0);
+  setText('s-screens', totalShots || '—');
+  setText('s-screens-sub', totalShots ? `across ${dayCount} day${dayCount !== 1 ? 's' : ''}` : 'no monitoring.log dropped');
+
+  // Weighted average (not average-of-percentages) across days that actually
+  // had sfproc.log coverage — % of tracked seconds with real keyboard/mouse input.
+  let activeSecSum = 0, activeCapSum = 0, activityDays = 0;
+  for (const r of Object.values(dayMap)) {
+    if (r.activityBlockCount > 0) {
+      activeSecSum += r.activeSeconds;
+      activeCapSum += r.activityBlockCount * 180;
+      activityDays++;
+    }
+  }
+  const avgActivePct = activeCapSum > 0 ? Math.round((activeSecSum / activeCapSum) * 100) : null;
+  setText('s-activity', avgActivePct !== null ? `${avgActivePct}%` : '—');
+  setText('s-activity-sub', avgActivePct !== null ? `across ${activityDays} day${activityDays !== 1 ? 's' : ''}` : 'no sfproc.log dropped');
+
+  if (dateRange) {
+    setText('tb-range', `${fmtDate(dateRange.start)}–${fmtDate(dateRange.end)}`);
+  }
+
+  // App color map (top 14 apps get palette colors, rest get grey) — used by
+  // the per-day app breakdown in the Calendar's click-through detail panel.
+  const appColor = {};
+  sortedApps.slice(0, PAL.length).forEach(([n], i) => { appColor[n] = PAL[i]; });
+
+  CUR_DAYMAP = dayMap;
+  CUR_APPCOLOR = appColor;
+  CUR_ACTIVITY_BLOCKS = activityBlocks || new Map();
+  document.getElementById('cal-detail').style.display = 'none';
+  renderCalendar('cal-months', dayMap);
+  renderCoverage(coverage, fakeActivityTotal);
+
+  document.getElementById('drop-screen').style.display = 'none';
+  document.getElementById('dashboard').style.display   = 'block';
+}
+
+// Shows exactly what each dropped log actually covers — computed fresh from
+// whatever was parsed, never hardcoded, so it's honest about gaps and about
+// files that weren't dropped at all.
+function renderCoverage(coverage, fakeActivityTotal) {
+  const el = document.getElementById('coverage-panel');
+  const SOURCES = [
+    ['Tracked time',    coverage.tracked,      'silent.log'],
+    ['Input activity',  coverage.activity,     'sfproc.log'],
+    ['Screenshots',     coverage.screenshots,  'monitoring.log'],
+    ['App breakdown',   coverage.appBreakdown, 'processmonitor.log'],
+  ];
+
+  const items = SOURCES.map(([label, span, file]) => {
+    if (!span) return `<span class="cov-item missing">${esc(label)}: not loaded (drop ${esc(file)})</span>`;
+    const range = span.start === span.end
+      ? fmtDate(new Date(span.start + 'T12:00:00'))
+      : `${fmtDate(new Date(span.start + 'T12:00:00'))} – ${fmtDate(new Date(span.end + 'T12:00:00'))}`;
+    return `<span class="cov-item"><b>${esc(label)}</b>: ${range}</span>`;
+  }).join('');
+
+  const note = coverage.appBreakdown
+    ? '<div class="cov-note">"No app data (processmonitor gap)" in a day\'s app breakdown is expected, not a bug — processmonitor.log has known gaps even on recent days. Total tracked time above always comes from silent.log regardless.</div>'
+    : '';
+  const fakeNote = fakeActivityTotal
+    ? `<div class="cov-note">${fakeActivityTotal} simulated/fake-activity second(s) detected in sfproc.log.</div>`
+    : (coverage.activity ? '<div class="cov-note">No simulated/fake input activity detected in sfproc.log.</div>' : '');
+
+  el.innerHTML = items + note + fakeNote;
+}
+
+function sortDesc(obj) {
+  return Object.entries(obj).sort((a, b) => b[1] - a[1]);
+}
+function setText(id, val) { document.getElementById(id).textContent = val; }
+
+
+/* ── CALENDAR ────────────────────────────────────────── */
+function themeRGB(varName) {
+  const hex = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+  const h   = hex.replace('#', '');
+  const n   = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+// Cells set their own background (accent at varying alpha) directly, which
+// composites over the page's --bg, not --faint — so mix-blend-mode can't
+// reliably guess a readable text color (it noticeably breaks in dark mode).
+// Compute the actual blended color and pick text color from its luminance.
+function contrastText(accentRGBv, bgRGBv, alpha) {
+  const r = accentRGBv[0] * alpha + bgRGBv[0] * (1 - alpha);
+  const g = accentRGBv[1] * alpha + bgRGBv[1] * (1 - alpha);
+  const b = accentRGBv[2] * alpha + bgRGBv[2] * (1 - alpha);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.55 ? 'rgba(15,23,42,.9)' : 'rgba(255,255,255,.95)';
+}
+
+function fmtSecShort(s) {
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h > 0) return `${h}h${m}m`;
+  if (m > 0) return `${m}m`;
+  return `${Math.floor(s)}s`;
+}
+
+function renderCalendar(containerId, dayMap) {
+  const el   = document.getElementById(containerId);
+  const days = Object.keys(dayMap).sort();
+  if (!days.length) { el.innerHTML = '<p class="empty">No data found in this log.</p>'; return; }
+
+  const maxTotal = Math.max(...days.map(d => dayMap[d].total), 1);
+  const accent   = themeRGB('--accent');
+  const bg       = themeRGB('--bg');
+
+  const first = new Date(days[0] + 'T12:00:00');
+  const last  = new Date(days[days.length - 1] + 'T12:00:00');
+
+  const months = [];
+  let cy = first.getFullYear(), cm = first.getMonth();
+  const ly = last.getFullYear(), lm = last.getMonth();
+  while (cy < ly || (cy === ly && cm <= lm)) {
+    months.push([cy, cm]);
+    cm++; if (cm > 11) { cm = 0; cy++; }
+  }
+
+  const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+  el.innerHTML = months.map(([y, m]) => {
+    const monthName = new Date(y, m, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    const firstDow  = new Date(y, m, 1).getDay();
+    const numDays   = new Date(y, m + 1, 0).getDate();
+
+    let cells = DOW.map(d => `<div class="cal-dow">${d}</div>`).join('');
+    for (let i = 0; i < firstDow; i++) cells += `<div class="cal-day empty-cell"></div>`;
+
+    for (let d = 1; d <= numDays; d++) {
+      const key  = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const info = dayMap[key];
+      if (info) {
+        const alphaNum = 0.18 + (info.total / maxTotal) * 0.72;
+        const alpha    = alphaNum.toFixed(2);
+        const txt      = contrastText(accent, bg, alphaNum);
+        cells += `<div class="cal-day has-data" data-day="${key}" style="background:rgba(${accent[0]},${accent[1]},${accent[2]},${alpha})" onclick="selectCalDay('${key}')">
+          <span class="cal-day-num" style="color:${txt}">${d}</span>
+          <span class="cal-day-time" style="color:${txt}">${fmtSecShort(info.total)}</span>
+        </div>`;
+      } else {
+        cells += `<div class="cal-day"><span class="cal-day-num">${d}</span></div>`;
+      }
+    }
+
+    return `<div class="cal-month">
+      <div class="cal-month-lbl">${monthName}</div>
+      <div class="cal-grid">${cells}</div>
+    </div>`;
+  }).join('');
+}
+
+// Zoom controls the actual rendered SVG width (not a CSS transform) — the
+// wrapping .chart-scroll div (overflow-x: auto) does the scrolling. At the
+// lowest zoom level the timeline roughly fits the container; every level above
+// that deliberately overflows so there's something to scroll through.
+const TIMELINE_ZOOM_LEVELS = [40, 60, 90, 130, 190, 280]; // px per hour
+let timelineZoomIdx = 2;
+let CUR_TIMELINE_DAY = null;
+
+function zoomTimeline(delta) {
+  timelineZoomIdx = Math.max(0, Math.min(TIMELINE_ZOOM_LEVELS.length - 1, timelineZoomIdx + delta));
+  updateZoomLabel();
+  if (CUR_TIMELINE_DAY && CUR_DAYMAP && CUR_DAYMAP[CUR_TIMELINE_DAY]) {
+    renderTimeline('cal-timeline', CUR_TIMELINE_DAY, CUR_DAYMAP[CUR_TIMELINE_DAY].timeline, CUR_APPCOLOR);
+  }
+}
+
+function updateZoomLabel() {
+  const el = document.getElementById('zoom-label');
+  if (el) el.textContent = TIMELINE_ZOOM_LEVELS[timelineZoomIdx] + 'px/hr';
+}
+
+// Two synced rows on one 24h axis: which app was in the foreground
+// (processmonitor.log, merged into contiguous runs) and, separately, how much
+// real keyboard/mouse input happened (sfproc.log, per 3-min block). They're
+// kept as two independent signals rather than merged into one, since a window
+// can be foreground with zero real input (reading, a call, a video) — that's
+// not an error or an overlap to resolve, it's two different real measurements.
+function renderTimeline(containerId, dayKey, segments, appColor) {
+  const el       = document.getElementById(containerId);
+  const dayStart = new Date(dayKey + 'T00:00:00').getTime();
+  const dayEnd   = dayStart + 86400000;
+
+  const activityForDay = [];
+  if (CUR_ACTIVITY_BLOCKS) {
+    for (const [blockMs, info] of CUR_ACTIVITY_BLOCKS) {
+      if (blockMs >= dayStart && blockMs < dayEnd) activityForDay.push([blockMs, info]);
+    }
+  }
+  const hasActivityRow = activityForDay.length > 0;
+
+  const pxPerHour = TIMELINE_ZOOM_LEVELS[timelineZoomIdx];
+  const W       = pxPerHour * 24;
+  const rowH = 30, rowGap = 6, actH = 16, axisH = 18;
+  const H       = rowH + (hasActivityRow ? rowGap + actH : 0) + axisH;
+  const pxPerMs = W / 86400000;
+
+  function fmtClock(ms) {
+    return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  }
+
+  const rowsH = rowH + (hasActivityRow ? rowGap + actH : 0);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" style="display:block">`;
+
+  // hour gridlines, labelled every 2 hours
+  for (let h = 0; h <= 24; h++) {
+    const x = h * pxPerMs * 3600000;
+    if (h < 24) svg += `<line x1="${x.toFixed(1)}" y1="0" x2="${x.toFixed(1)}" y2="${rowsH}" stroke="var(--border)" stroke-width="1"/>`;
+    if (h % 2 === 0 && h < 24) {
+      const lbl = h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`;
+      svg += `<text x="${x.toFixed(1)}" y="${H - 4}" font-size="9" fill="var(--muted)">${lbl}</text>`;
+    }
+  }
+
+  // Row 1 — which app was in the foreground
+  if (!segments.length) {
+    svg += `<text x="${W / 2}" y="${rowH / 2 + 4}" font-size="11" fill="var(--muted)" text-anchor="middle">No processmonitor.log data for this day</text>`;
+  }
+  for (const seg of segments) {
+    const x   = Math.max(0, (seg.start - dayStart) * pxPerMs);
+    const w   = Math.max((Math.min(seg.end, dayEnd) - Math.max(seg.start, dayStart)) * pxPerMs, 1);
+    const col = appColor[seg.app] || '#94a3b8';
+    const label = `${seg.app} — ${fmtClock(seg.start)}–${fmtClock(seg.end)} (${fmtSec((seg.end - seg.start) / 1000)})`;
+    svg += `<rect x="${x.toFixed(1)}" y="2" width="${w.toFixed(1)}" height="${rowH - 6}" rx="2" fill="${col}" opacity=".85" data-tip="${esc(label)}"></rect>`;
+  }
+
+  // Row 2 — real keyboard/mouse input intensity, independent of row 1
+  if (hasActivityRow) {
+    const y2 = rowH + rowGap;
+    const w2 = Math.max(BLOCK_MS * pxPerMs, 1);
+    for (const [blockMs, info] of activityForDay) {
+      const x   = (blockMs - dayStart) * pxPerMs;
+      const pct = Math.round((info.activeSeconds / 180) * 100);
+      const op  = (0.12 + (info.activeSeconds / 180) * 0.8).toFixed(2);
+      const label = `${fmtClock(blockMs)}–${fmtClock(blockMs + BLOCK_MS)}: ${pct}% active, ${info.events} input events`;
+      svg += `<rect x="${x.toFixed(1)}" y="${y2}" width="${w2.toFixed(1)}" height="${actH}" fill="var(--accent)" opacity="${op}" data-tip="${esc(label)}"></rect>`;
+    }
+  }
+
+  svg += '</svg>';
+  el.innerHTML = svg;
+}
+
+function selectCalDay(key) {
+  const info = CUR_DAYMAP && CUR_DAYMAP[key];
+  if (!info) return;
+
+  document.querySelectorAll('.cal-day.selected').forEach(c => c.classList.remove('selected'));
+  const cellEl = document.querySelector(`.cal-day[data-day="${key}"]`);
+  if (cellEl) cellEl.classList.add('selected');
+
+  const dt    = new Date(key + 'T12:00:00');
+  const label = dt.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+
+  const appRows = sortDesc(info.apps).map(([app, sec]) => {
+    const col  = CUR_APPCOLOR[app] || '#94a3b8';
+    const barW = Math.max((sec / info.total) * 160, 3).toFixed(0);
+    return `<div class="day-app-row">
+      <div class="day-app-bar" style="width:${barW}px;background:${col}"></div>
+      <span class="day-app-name">${esc(trunc(app, 24))}</span>
+      <span class="day-app-time">${fmtSec(sec)}</span>
+    </div>`;
+  }).join('');
+
+  // Only shown when sfproc.log actually covered this specific day — its
+  // absence means "no sfproc.log dropped for this range," not "no activity."
+  const hasActivity = info.activityBlockCount > 0;
+  const activityCol = hasActivity ? `
+      <div class="cal-detail-col">
+        <div class="cal-detail-sub">Input activity</div>
+        <div class="cal-detail-activity-pct">${Math.round((info.activeSeconds / (info.activityBlockCount * 180)) * 100)}%</div>
+        <div class="cal-detail-activity-sub">of tracked seconds had real keyboard/mouse input</div>
+        <div class="cal-detail-activity-sub">${info.inputEvents.toLocaleString()} input events total</div>
+      </div>` : '';
+
+  const detail = document.getElementById('cal-detail');
+  detail.style.display = 'block';
+  detail.innerHTML = `
+    <div class="cal-detail-hd">
+      <span class="cal-detail-date">${esc(label)}</span>
+      <span class="cal-detail-total">${fmtSec(info.total)} tracked${info.screenshots ? ` &middot; ${info.screenshots} screenshot${info.screenshots !== 1 ? 's' : ''}` : ''}</span>
+    </div>
+    <div class="timeline-hd">
+      <div class="cal-detail-sub" style="margin-bottom:0">Timeline &mdash; hover a segment for details</div>
+      <div class="zoom-controls">
+        <button class="zoom-btn" onclick="zoomTimeline(-1)" title="Zoom out" aria-label="Zoom out">&minus;</button>
+        <span id="zoom-label" class="zoom-label"></span>
+        <button class="zoom-btn" onclick="zoomTimeline(1)" title="Zoom in" aria-label="Zoom in">+</button>
+      </div>
+    </div>
+    <div class="chart-scroll" id="cal-timeline"></div>
+    <div class="cal-detail-caption">Top row: which app was in the foreground (processmonitor.log). Bottom row, when present: real keyboard/mouse input intensity per 3-minute block (sfproc.log) &mdash; independent of the app row, since a window can be foreground with no real input.</div>
+    <div class="cal-detail-cols" style="margin-top:20px">
+      <div class="cal-detail-col">
+        <div class="cal-detail-sub">Applications</div>
+        <div class="day-app-list">${appRows}</div>
+      </div>${activityCol}
+    </div>`;
+
+  CUR_TIMELINE_DAY = key;
+  updateZoomLabel();
+  renderTimeline('cal-timeline', key, info.timeline, CUR_APPCOLOR);
+  detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+/* ── SVG STRING ESCAPE ───────────────────────────────── */
+function esc(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+</script>
+</body>
+</html>
